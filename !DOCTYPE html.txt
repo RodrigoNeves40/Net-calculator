@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gross-Up Calculator for Portugal</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        form {
+            display: flex;
+            flex-direction: column;
+        }
+        label {
+            margin-top: 10px;
+        }
+        input, select {
+            padding: 8px;
+            margin-top: 5px;
+        }
+        button {
+            margin-top: 20px;
+            padding: 10px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+        #result {
+            margin-top: 20px;
+            padding: 10px;
+            border: 1px solid #ddd;
+            background-color: #f9f9f9;
+        }
+    </style>
+</head>
+<body>
+    <h1>Gross-Up Calculator for Portugal (2025 IRS Tables)</h1>
+    <p>Enter the net amount you want to receive, your IRS category (1, 2, or 3), and the number of dependents. The calculator will compute the required gross income and the total cost to the employer (gross + 23.75% employer SS contribution). Note: Subsídio de alimentação is not included in this simplified version (assumed 0).</p>
+    
+    <form id="calcForm">
+        <label for="net">Net Amount (€):</label>
+        <input type="number" id="net" required min="0" step="0.01">
+        
+        <label for="category">IRS Category (1: Não casado sem dep / Casado 2 titulares, 2: Casado único titular, 3: Não casado com dep):</label>
+        <select id="category" required>
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+        </select>
+        
+        <label for="dependents">Number of Dependents:</label>
+        <input type="number" id="dependents" required min="0" value="0">
+        
+        <button type="button" onclick="calculate()">Calculate</button>
+    </form>
+    
+    <div id="result"></div>
+
+    <script>
+        const table1 = [
+            {lower: 0, upper: 870.0, rate: 0.0, parcela: 0.0, add_per_dep: 0.0, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 870.0},
+            {lower: 870.0, upper: 992.0, rate: 0.125, parcela: 12.5, add_per_dep: 21.43, has_formula: true, coeff: 2.6, threshold: 1208.71, net_limit: 938.4},
+            {lower: 992.0, upper: 1070.0, rate: 0.16, parcela: 16.0, add_per_dep: 21.43, has_formula: true, coeff: 1.35, threshold: 1476.91, net_limit: 986.7},
+            {lower: 1070.0, upper: 1136.0, rate: 0.16, parcela: 87.9, add_per_dep: 21.43, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 1042.1},
+            {lower: 1136.0, upper: 1187.0, rate: 0.215, parcela: 150.38, add_per_dep: 21.43, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 1082.2},
+            {lower: 1187.0, upper: 1787.0, rate: 0.244, parcela: 184.81, add_per_dep: 21.43, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 1535.8},
+            {lower: 1787.0, upper: 2078.0, rate: 0.314, parcela: 309.9, add_per_dep: 21.43, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 1735.4},
+            {lower: 2078.0, upper: 2432.0, rate: 0.349, parcela: 382.63, add_per_dep: 21.43, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 1965.8},
+            {lower: 2432.0, upper: 3233.0, rate: 0.3836, parcela: 466.78, add_per_dep: 21.43, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 2459.6},
+            {lower: 3233.0, upper: 5547.0, rate: 0.3966, parcela: 509.78, add_per_dep: 21.43, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 3855.2},
+            {lower: 5547.0, upper: 20221.0, rate: 0.4495, parcela: 801.56, add_per_dep: 21.43, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 11933.2},
+            {lower: 20221.0, upper: Infinity, rate: 0.4717, parcela: 1250.47, add_per_dep: 0.0, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 11933.2},
+        ];
+
+        const table3 = [  // DA=3, Não casado com dependentes
+            {lower: 0, upper: 870.0, rate: 0.0, parcela: 0.0, add_per_dep: 0.0, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 870.0},
+            {lower: 870.0, upper: 992.0, rate: 0.125, parcela: 12.5, add_per_dep: 34.29, has_formula: true, coeff: 2.6, threshold: 1208.71, net_limit: 938.4},
+            {lower: 992.0, upper: 1070.0, rate: 0.16, parcela: 16.0, add_per_dep: 34.29, has_formula: true, coeff: 1.35, threshold: 1476.91, net_limit: 986.7},
+            {lower: 1070.0, upper: 1136.0, rate: 0.16, parcela: 87.9, add_per_dep: 34.29, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 1042.1},
+            {lower: 1136.0, upper: 1187.0, rate: 0.215, parcela: 150.38, add_per_dep: 34.29, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 1082.2},
+            {lower: 1187.0, upper: 1787.0, rate: 0.244, parcela: 184.81, add_per_dep: 34.29, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 1535.8},
+            {lower: 1787.0, upper: 2078.0, rate: 0.314, parcela: 309.9, add_per_dep: 34.29, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 1735.4},
+            {lower: 2078.0, upper: 2432.0, rate: 0.349, parcela: 382.63, add_per_dep: 34.29, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 1965.8},
+            {lower: 2432.0, upper: 3233.0, rate: 0.3836, parcela: 466.78, add_per_dep: 34.29, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 2459.6},
+            {lower: 3233.0, upper: 5547.0, rate: 0.3969, parcela: 509.78, add_per_dep: 34.29, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 3855.2},
+            {lower: 5547.0, upper: 20221.0, rate: 0.4495, parcela: 801.56, add_per_dep: 34.29, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 11933.2},
+            {lower: 20221.0, upper: Infinity, rate: 0.4717, parcela: 1250.47, add_per_dep: 0.0, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 11933.2},
+        ];
+
+        const table2 = [  // DA=2, Casado único titular
+            {lower: 0, upper: 957.0, rate: 0.0, parcela: 0.0, add_per_dep: 0.0, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 957.0},
+            {lower: 957.0, upper: 992.0, rate: 0.125, parcela: 12.5, add_per_dep: 42.86, has_formula: true, coeff: 2.6, threshold: 1325.49, net_limit: 976.4},
+            {lower: 992.0, upper: 1070.0, rate: 0.125, parcela: 12.5, add_per_dep: 42.86, has_formula: true, coeff: 1.35, threshold: 1637.94, net_limit: 1032.1},
+            {lower: 1070.0, upper: 1081.0, rate: 0.125, parcela: 95.84, add_per_dep: 42.86, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 1041.7},
+            {lower: 1081.0, upper: 1408.0, rate: 0.129, parcela: 100.17, add_per_dep: 42.86, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 1326.5},
+            {lower: 1408.0, upper: 1931.0, rate: 0.16, parcela: 143.82, add_per_dep: 42.86, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 1766.9},
+            {lower: 1931.0, upper: 2200.0, rate: 0.1968, parcela: 214.89, add_per_dep: 42.86, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 1981.9},
+            {lower: 2200.0, upper: 2698.0, rate: 0.2307, parcela: 289.47, add_per_dep: 42.86, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 2965.0},
+            {lower: 2698.0, upper: 3170.0, rate: 0.257, parcela: 360.43, add_per_dep: 42.86, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 2924.9},
+            {lower: 3170.0, upper: 5965.0, rate: 0.2933, parcela: 408.84, add_per_dep: 42.86, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 4696.3},
+            {lower: 5965.0, upper: 20265.0, rate: 0.3843, parcela: 1023.66, add_per_dep: 42.86, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 13500.8},
+            {lower: 20265.0, upper: Infinity, rate: 0.4717, parcela: 1794.83, add_per_dep: 0.0, has_formula: false, coeff: 0.0, threshold: 0.0, net_limit: 13500.8},
+        ];
+
+        function getTable(category) {
+            if (category === 1) return table1;
+            if (category === 2) return table2;
+            if (category === 3) return table3;
+            return null;
+        }
+
+        function getIrs(gross, bracket, dc) {
+            const rate = bracket.rate;
+            let parcela = bracket.has_formula ? rate * bracket.coeff * (bracket.threshold - gross) : bracket.parcela;
+            const dh = dc * bracket.add_per_dep;
+            const irs = Math.max(0, gross * rate - parcela - dh);
+            return {irs, dh};
+        }
+
+        function calculateGross(net, table, dc) {
+            for (let b of table) {
+                const rate = b.rate;
+                const dh = dc * b.add_per_dep;
+                let numerator, denominator;
+                if (b.has_formula) {
+                    const coeff = b.coeff;
+                    const threshold = b.threshold;
+                    numerator = net - (rate * coeff * threshold) - dh;
+                    denominator = 0.89 - rate - (rate * coeff);
+                } else {
+                    numerator = net - b.parcela - dh;
+                    denominator = 0.89 - rate;
+                }
+                if (denominator <= 0) continue;
+                const assumedGross = numerator / denominator;
+                if (b.lower < assumedGross && assumedGross <= b.upper) {
+                    return {gross: assumedGross, bracket: b};
+                }
+            }
+            return null;
+        }
+
+        function calculate() {
+            const net = parseFloat(document.getElementById('net').value);
+            const category = parseInt(document.getElementById('category').value);
+            const dependents = parseInt(document.getElementById('dependents').value);
+
+            if (isNaN(net) || isNaN(category) || isNaN(dependents)) {
+                alert('Please enter valid numbers.');
+                return;
+            }
+
+            const table = getTable(category);
+            if (!table) {
+                alert('Invalid category.');
+                return;
+            }
+
+            const result = calculateGross(net, table, dependents);
+            if (!result) {
+                alert('Could not find matching bracket.');
+                return;
+            }
+
+            const {gross, bracket} = result;
+            const employerSS = gross * 0.2375;
+            const totalCost = gross + employerSS;  // Assuming subs = 0
+
+            const resultDiv = document.getElementById('result');
+            resultDiv.innerHTML = `
+                <p><strong>Gross Income Required:</strong> €${gross.toFixed(2)}</p>
+                <p><strong>Total Cost to Employer:</strong> €${totalCost.toFixed(2)} (includes 23.75% SS)</p>
+            `;
+        }
+    </script>
+</body>
+</html>
